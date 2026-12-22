@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>선물 튕기기 (Present Bounce)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js (사운드 효과) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Jua (귀여운 게임 폰트) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #20b2f5;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: default;
+        }
+        .tool-slot {
+            background: rgba(255, 255, 255, 0.16);
+            border: 3px solid rgba(255, 255, 255, 0.45);
+            transition: transform 0.12s ease, background 0.12s ease;
+            cursor: grab;
+        }
+        .tool-slot:hover {
+            background: rgba(255, 255, 255, 0.28);
+            transform: scale(1.05);
+        }
+        .tool-slot:active {
+            cursor: grabbing;
+            transform: scale(0.95);
+        }
+        .tool-slot.empty {
+            opacity: 0.45;
+            cursor: not-allowed;
+            filter: grayscale(0.6);
+        }
+        .arcade-btn {
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.22);
+        }
+        .arcade-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- 게임 캔버스 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 상단 좌측 버튼들 -->
+    <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-2 sm:gap-3">
+        <button id="btnReset" title="도구까지 모두 초기화" class="arcade-btn w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-red-500 hover:bg-red-400 text-white border-2 border-white flex items-center justify-center text-xl">
+            ↺
+        </button>
+        <button id="btnSound" title="소리 켜기/끄기" class="arcade-btn w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-red-500 hover:bg-red-400 text-white border-2 border-white flex items-center justify-center text-xl">
+            🔊
+        </button>
+        <button id="btnClearStage" title="스테이지 건너뛰기" class="arcade-btn px-3 h-11 sm:h-12 rounded-full bg-amber-400 hover:bg-amber-300 text-amber-950 border-2 border-white flex items-center justify-center text-sm sm:text-base font-bold">
+            다음 ⏭
+        </button>
+    </div>
+
+    <!-- 상단 중앙 상태창 (스테이지 & 점수) -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 z-20 flex items-center bg-purple-700/90 border-2 border-white rounded-2xl px-4 py-1.5 shadow-lg text-white gap-4">
+        <div class="text-center leading-tight">
+            <div id="stageDisplay" class="text-lg sm:text-xl font-bold text-yellow-300">1 / 15</div>
+            <div class="text-[10px] sm:text-xs opacity-90">스테이지</div>
+        </div>
+        <div class="w-px h-7 bg-white/30"></div>
+        <div class="text-center leading-tight">
+            <div id="scoreDisplay" class="text-lg sm:text-xl font-bold">0</div>
+            <div class="text-[10px] sm:text-xs opacity-90">점수</div>
+        </div>
+    </div>
+
+    <!-- 상단 우측 실행/중지 버튼 -->
+    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-20">
+        <button id="btnPlay" class="arcade-btn px-4 sm:px-6 h-12 sm:h-14 rounded-2xl bg-green-500 hover:bg-green-400 text-white border-4 border-white text-base sm:text-xl font-bold flex items-center gap-2 shadow-xl">
+            <span id="playIcon">▼</span>
+            <span id="playText">선물 출발!</span>
+        </button>
+    </div>
+
+    <!-- 좌측 도구함 (보라색 패널) -->
+    <div id="toolbox" class="fixed left-3 top-1/2 -translate-y-1/2 z-20 bg-purple-600/90 border-4 border-purple-300 rounded-3xl p-2 sm:p-3 flex flex-col gap-2 sm:gap-3 shadow-2xl">
+        <div class="text-white text-center text-xs sm:text-sm tracking-wide border-b border-white/25 pb-1">도구함</div>
+
+        <!-- 스프링 도구 -->
+        <div class="tool-slot relative rounded-2xl p-2 flex flex-col items-center justify-center" data-tool="spring">
+            <span id="count-spring" class="absolute -top-2 -right-2 bg-red-500 border-2 border-white text-white text-xs w-6 h-6 rounded-full flex items-center justify-center font-bold shadow">2</span>
+            <svg width="44" height="44" viewBox="0 0 60 60" class="w-9 h-9 sm:w-12 sm:h-12 pointer-events-none">
+                <rect x="10" y="10" width="40" height="8" rx="4" fill="#ef5350" stroke="#fff" stroke-width="2"/>
+                <path d="M16 20 L44 26 L16 32 L44 38 L16 44 L44 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="14" y="48" width="32" height="6" rx="3" fill="#cfd8dc"/>
+            </svg>
+            <span class="text-white text-[11px] sm:text-xs mt-1">스프링</span>
+        </div>
+
+        <!-- 컨베이어 벨트 도구 -->
+        <div class="tool-slot relative rounded-2xl p-2 flex flex-col items-center justify-center" data-tool="conveyor">
+            <span id="count-conveyor" class="absolute -top-2 -right-2 bg-red-500 border-2 border-white text-white text-xs w-6 h-6 rounded-full flex items-center justify-center font-bold shadow">2</span>
+            <svg width="44" height="44" viewBox="0 0 60 60" class="w-9 h-9 sm:w-12 sm:h-12 pointer-events-none">
+                <rect x="6" y="20" width="48" height="20" rx="10" fill="#ab47bc" stroke="#ffeb3b" stroke-width="3" stroke-dasharray="6,4"/>
+                <circle cx="16" cy="30" r="6" fill="#ff9800" stroke="#fff" stroke-width="2"/>
+                <circle cx="44" cy="30" r="6" fill="#4caf50" stroke="#fff" stroke-width="2"/>
+                <path d="M26 26 L34 30 L26 34" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="text-white text-[11px] sm:text-xs mt-1">컨베이어</span>
+        </div>
+
+        <!-- 빗면(지팡이 파이프) 도구 -->
+        <div class="tool-slot relative rounded-2xl p-2 flex flex-col items-center justify-center" data-tool="ramp">
+            <span id="count-ramp" class="absolute -top-2 -right-2 bg-red-500 border-2 border-white text-white text-xs w-6 h-6 rounded-full flex items-center justify-center font-bold shadow">2</span>
+            <svg width="44" height="44" viewBox="0 0 60 60" class="w-9 h-9 sm:w-12 sm:h-12 pointer-events-none">
+                <g transform="rotate(-30 30 30)">
+                    <rect x="6" y="24" width="48" height="12" rx="6" fill="#fff" stroke="#cfd8dc" stroke-width="2"/>
+                    <path d="M16 24 L24 36 M28 24 L36 36 M40 24 L48 36" stroke="#e53935" stroke-width="5"/>
+                    <circle cx="8" cy="30" r="5" fill="#90a4ae"/>
+                    <circle cx="52" cy="30" r="5" fill="#90a4ae"/>
+                </g>
+            </svg>
+            <span class="text-white text-[11px] sm:text-xs mt-1">빗면</span>
+        </div>
+
+        <!-- 선풍기(바람) 도구 -->
+        <div class="tool-slot relative rounded-2xl p-2 flex flex-col items-center justify-center" data-tool="fan">
+            <span id="count-fan" class="absolute -top-2 -right-2 bg-red-500 border-2 border-white text-white text-xs w-6 h-6 rounded-full flex items-center justify-center font-bold shadow">0</span>
+            <svg width="44" height="44" viewBox="0 0 60 60" class="w-9 h-9 sm:w-12 sm:h-12 pointer-events-none">
+                <rect x="8" y="18" width="16" height="24" rx="5" fill="#00acc1" stroke="#fff" stroke-width="2"/>
+                <path d="M28 20 Q40 16 50 20 M28 30 Q42 26 54 30 M28 40 Q40 36 50 40" fill="none" stroke="#e0f7fa" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="16" cy="30" r="4" fill="#e0f7fa"/>
+            </svg>
+            <span class="text-white text-[11px] sm:text-xs mt-1">선풍기</span>
+        </div>
+
+        <!-- 범퍼 도구 -->
+        <div class="tool-slot relative rounded-2xl p-2 flex flex-col items-center justify-center" data-tool="bumper">
+            <span id="count-bumper" class="absolute -top-2 -right-2 bg-red-500 border-2 border-white text-white text-xs w-6 h-6 rounded-full flex items-center justify-center font-bold shadow">0</span>
+            <svg width="44" height="44" viewBox="0 0 60 60" class="w-9 h-9 sm:w-12 sm:h-12 pointer-events-none">
+                <circle cx="30" cy="30" r="21" fill="#ff4081" stroke="#fff" stroke-width="4"/>
+                <circle cx="30" cy="30" r="11" fill="#ff80ab" stroke="#fff" stroke-width="2"/>
+                <circle cx="24" cy="24" r="3" fill="#fff"/>
+            </svg>
+            <span class="text-white text-[11px] sm:text-xs mt-1">범퍼</span>
+        </div>
+    </div>
+
+    <!-- 하단 중앙 선택 도구 편집 바 -->
+    <div id="toolActionBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 hidden items-center gap-2 bg-slate-900/85 border-2 border-white/80 rounded-2xl px-4 py-2 shadow-2xl">
+        <span class="text-white text-sm mr-1">선택된 도구:</span>
+        <button id="btnRotateLeft" class="arcade-btn bg-sky-500 hover:bg-sky-400 text-white px-3 py-1.5 rounded-xl text-sm font-bold">↺ 왼쪽 회전</button>
+        <button id="btnRotateRight" class="arcade-btn bg-sky-500 hover:bg-sky-400 text-white px-3 py-1.5 rounded-xl text-sm font-bold">↻ 오른쪽 회전</button>
+        <button id="btnFlipDir" class="arcade-btn bg-amber-500 hover:bg-amber-400 text-white px-3 py-1.5 rounded-xl text-sm font-bold hidden">⇄ 방향 전환</button>
+        <button id="btnDeleteTool" class="arcade-btn bg-rose-500 hover:bg-rose-400 text-white px-3 py-1.5 rounded-xl text-sm font-bold">✕ 제거</button>
+    </div>
+
+    <!-- 클리어 모달 -->
+    <div id="clearModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-black/50 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-7 text-center border-4 border-yellow-400 shadow-2xl max-w-xs w-11/12">
+            <div class="text-5xl mb-2">🎁🎉</div>
+            <h2 class="text-3xl font-bold text-red-500 mb-1">골인 성공!</h2>
+            <p id="clearStageText" class="text-gray-600 mb-5 text-lg">스테이지를 클리어했습니다!</p>
+            <div class="flex justify-center gap-3">
+                <button id="btnModalRetry" class="arcade-btn flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 py-3 rounded-2xl font-bold text-lg">다시하기</button>
+                <button id="btnModalNext" class="arcade-btn flex-1 bg-green-500 hover:bg-green-400 text-white py-3 rounded-2xl font-bold text-lg">다음 스테이지</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 기본 캔버스 및 좌표계 설정 (1280 x 720 가상 월드)
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const WORLD_W = 1280;
+        const WORLD_H = 720;
+
+        let scale = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const scaleX = window.innerWidth / WORLD_W;
+            const scaleY = window.innerHeight / WORLD_H;
+            scale = Math.min(scaleX, scaleY);
+            offsetX = (window.innerWidth - WORLD_W * scale) / 2;
+            offsetY = (window.innerHeight - WORLD_H * scale) / 2;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function screenToWorld(clientX, clientY) {
+            return {
+                x: (clientX - offsetX) / scale,
+                y: (clientY - offsetY) / scale
+            };
+        }
+
+        // ==========================================
+        // 2. 사운드 시스템 (Tone.js)
+        // ==========================================
+        let soundEnabled = true;
+        let synth = null;
+
+        function initAudio() {
+            if (!synth && typeof Tone !== 'undefined') {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+            }
+            if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                Tone.start().catch(() => {});
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!synth) return;
+                const now = Tone.now();
+                if (type === 'spring') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.05);
+                } else if (type === 'bounce') {
+                    synth.triggerAttackRelease('E4', '32n', now);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease('C5', '8n', now);
+                    synth.triggerAttackRelease('E5', '8n', now + 0.1);
+                    synth.triggerAttackRelease('G5', '8n', now + 0.2);
+                    synth.triggerAttackRelease('C6', '4n', now + 0.32);
+                } else if (type === 'fail') {
+                    synth.triggerAttackRelease('A3', '8n', now);
+                    synth.triggerAttackRelease('E3', '4n', now + 0.12);
+                } else if (type === 'ice') {
+                    synth.triggerAttackRelease('A5', '32n', now);
+                    synth.triggerAttackRelease('E6', '32n', now + 0.04);
+                } else if (type === 'portal') {
+                    synth.triggerAttackRelease('D5', '16n', now);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.06);
+                    synth.triggerAttackRelease('D6', '16n', now + 0.12);
+                } else if (type === 'click') {
+                    synth.triggerAttackRelease('G4', '32n', now);
+                }
+            } catch (e) {
+                // 오디오 오류 무시
+            }
+        }
+
+        // ==========================================
+        // 3. 스테이지 데이터 (총 15개 스테이지)
+        // ==========================================
+        const STAGES = [
+            {
+                name: "스테이지 1",
+                emitter: { x: 420, y: 120 },
+                sack: { x: 520, y: 615, w: 110, h: 95 },
+                tools: { spring: 2, conveyor: 2, ramp: 2, fan: 0, bumper: 0 },
+                obstacles: [
+                    { x: 650, y: 410, len: 260, angle: 0 },
+                    { x: 420, y: 495, len: 180, angle: 0.85 }
+                ]
+            },
+            {
+                name: "스테이지 2",
+                emitter: { x: 350, y: 120 },
+                sack: { x: 960, y: 615, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 2, ramp: 2, fan: 0, bumper: 0 },
+                obstacles: [
+                    { x: 520, y: 360, len: 220, angle: 0.35 },
+                    { x: 770, y: 480, len: 200, angle: -0.35 }
+                ]
+            },
+            {
+                name: "스테이지 3",
+                emitter: { x: 880, y: 120 },
+                sack: { x: 350, y: 615, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 3, ramp: 3, fan: 1, bumper: 0 },
+                obstacles: [
+                    { x: 880, y: 340, len: 200, angle: -0.1 },
+                    { x: 620, y: 460, len: 240, angle: 0 },
+                    { x: 460, y: 260, len: 180, angle: 0.5 }
+                ]
+            },
+            {
+                name: "스테이지 4",
+                emitter: { x: 640, y: 110 },
+                sack: { x: 640, y: 620, w: 110, h: 95 },
+                tools: { spring: 2, conveyor: 2, ramp: 3, fan: 0, bumper: 1 },
+                obstacles: [
+                    { x: 640, y: 320, len: 240, angle: 0 },
+                    { x: 440, y: 470, len: 200, angle: 0.45 },
+                    { x: 840, y: 470, len: 200, angle: -0.45 }
+                ]
+            },
+            {
+                name: "스테이지 5",
+                emitter: { x: 260, y: 115 },
+                sack: { x: 1050, y: 615, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 4, ramp: 2, fan: 1, bumper: 1 },
+                obstacles: [
+                    { x: 440, y: 280, len: 220, angle: 0.25 },
+                    { x: 700, y: 410, len: 260, angle: 0 },
+                    { x: 960, y: 260, len: 190, angle: -0.4 }
+                ]
+            },
+            {
+                name: "스테이지 6",
+                emitter: { x: 1020, y: 115 },
+                sack: { x: 280, y: 615, w: 110, h: 95 },
+                tools: { spring: 4, conveyor: 2, ramp: 3, fan: 1, bumper: 1 },
+                obstacles: [
+                    { x: 980, y: 360, len: 180, angle: 0 },
+                    { x: 640, y: 290, len: 200, angle: 0.6 },
+                    { x: 560, y: 510, len: 220, angle: 0 },
+                    { x: 320, y: 420, len: 180, angle: -0.3 }
+                ],
+                iceBlocks: [
+                    { x: 640, y: 400, w: 110, h: 28 }
+                ]
+            },
+            {
+                name: "스테이지 7",
+                emitter: { x: 360, y: 115 },
+                sack: { x: 360, y: 615, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 3, ramp: 3, fan: 1, bumper: 2 },
+                obstacles: [
+                    { x: 360, y: 340, len: 220, angle: 0 },
+                    { x: 640, y: 420, len: 180, angle: -0.5 },
+                    { x: 640, y: 220, len: 160, angle: 0.5 },
+                    { x: 880, y: 500, len: 200, angle: 0.2 }
+                ],
+                iceBlocks: [
+                    { x: 360, y: 480, w: 130, h: 28 }
+                ]
+            },
+            {
+                name: "스테이지 8",
+                emitter: { x: 640, y: 110 },
+                sack: { x: 1040, y: 615, w: 110, h: 95 },
+                tools: { spring: 4, conveyor: 3, ramp: 3, fan: 2, bumper: 2 },
+                obstacles: [
+                    { x: 480, y: 290, len: 190, angle: -0.45 },
+                    { x: 800, y: 290, len: 190, angle: 0.45 },
+                    { x: 640, y: 490, len: 280, angle: 0 },
+                    { x: 960, y: 420, len: 160, angle: -0.6 }
+                ],
+                portals: [
+                    { x1: 300, y1: 420, x2: 980, y2: 200, r: 34 }
+                ]
+            },
+            {
+                name: "스테이지 9",
+                emitter: { x: 250, y: 110 },
+                sack: { x: 740, y: 615, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 4, ramp: 4, fan: 2, bumper: 1 },
+                obstacles: [
+                    { x: 280, y: 310, len: 180, angle: 0.15 },
+                    { x: 520, y: 440, len: 220, angle: -0.2 },
+                    { x: 780, y: 340, len: 220, angle: 0.2 },
+                    { x: 1020, y: 460, len: 190, angle: -0.35 }
+                ],
+                iceBlocks: [
+                    { x: 740, y: 470, w: 120, h: 28 }
+                ]
+            },
+            {
+                name: "스테이지 10",
+                emitter: { x: 940, y: 110 },
+                sack: { x: 520, y: 615, w: 110, h: 95 },
+                tools: { spring: 4, conveyor: 4, ramp: 3, fan: 2, bumper: 2 },
+                obstacles: [
+                    { x: 920, y: 280, len: 200, angle: -0.2 },
+                    { x: 640, y: 380, len: 200, angle: 0.35 },
+                    { x: 380, y: 460, len: 220, angle: -0.1 },
+                    { x: 760, y: 530, len: 180, angle: 0 }
+                ],
+                portals: [
+                    { x1: 1020, y1: 520, x2: 320, y2: 200, r: 34 }
+                ]
+            },
+            {
+                name: "스테이지 11",
+                emitter: { x: 300, y: 110 },
+                sack: { x: 1020, y: 615, w: 110, h: 95 },
+                tools: { spring: 5, conveyor: 3, ramp: 4, fan: 2, bumper: 2 },
+                obstacles: [
+                    { x: 380, y: 260, len: 180, angle: 0.4 },
+                    { x: 640, y: 240, len: 160, angle: -0.4 },
+                    { x: 640, y: 460, len: 220, angle: 0 },
+                    { x: 880, y: 360, len: 180, angle: 0.5 },
+                    { x: 420, y: 550, len: 180, angle: 0 }
+                ],
+                iceBlocks: [
+                    { x: 640, y: 340, w: 110, h: 26 },
+                    { x: 980, y: 480, w: 110, h: 26 }
+                ]
+            },
+            {
+                name: "스테이지 12",
+                emitter: { x: 640, y: 110 },
+                sack: { x: 260, y: 615, w: 110, h: 95 },
+                tools: { spring: 5, conveyor: 5, ramp: 4, fan: 2, bumper: 3 },
+                obstacles: [
+                    { x: 640, y: 260, len: 180, angle: 0 },
+                    { x: 420, y: 360, len: 200, angle: 0.45 },
+                    { x: 860, y: 360, len: 200, angle: -0.45 },
+                    { x: 640, y: 490, len: 240, angle: 0 },
+                    { x: 260, y: 450, len: 150, angle: 0 }
+                ],
+                portals: [
+                    { x1: 1020, y1: 520, x2: 260, y2: 220, r: 34 }
+                ]
+            },
+            {
+                name: "스테이지 13 (바람의 탑)",
+                emitter: { x: 280, y: 110 },
+                sack: { x: 1020, y: 210, w: 110, h: 95 },
+                tools: { spring: 3, conveyor: 2, ramp: 2, fan: 4, bumper: 2 },
+                obstacles: [
+                    { x: 520, y: 500, len: 220, angle: 0 },
+                    { x: 760, y: 360, len: 200, angle: -0.25 }
+                ],
+                iceBlocks: [
+                    { x: 880, y: 210, w: 100, h: 28 }
+                ]
+            },
+            {
+                name: "스테이지 14 (범퍼 핀볼)",
+                emitter: { x: 640, y: 110 },
+                sack: { x: 1040, y: 615, w: 110, h: 95 },
+                tools: { spring: 2, conveyor: 2, ramp: 2, fan: 2, bumper: 5 },
+                obstacles: [
+                    { x: 640, y: 340, len: 160, angle: 0 },
+                    { x: 420, y: 240, len: 140, angle: 0.5 },
+                    { x: 860, y: 240, len: 140, angle: -0.5 }
+                ],
+                iceBlocks: [
+                    { x: 640, y: 520, w: 140, h: 26 },
+                    { x: 860, y: 460, w: 110, h: 26 }
+                ],
+                portals: [
+                    { x1: 280, y1: 520, x2: 1040, y2: 340, r: 34 }
+                ]
+            },
+            {
+                name: "스테이지 15 (최종 마스터)",
+                emitter: { x: 240, y: 110 },
+                sack: { x: 1040, y: 615, w: 110, h: 95 },
+                tools: { spring: 4, conveyor: 3, ramp: 3, fan: 4, bumper: 4 },
+                obstacles: [
+                    { x: 400, y: 300, len: 160, angle: 0.35 },
+                    { x: 640, y: 200, len: 180, angle: 0 },
+                    { x: 640, y: 450, len: 200, angle: 0 },
+                    { x: 880, y: 330, len: 160, angle: -0.35 }
+                ],
+                iceBlocks: [
+                    { x: 400, y: 500, w: 120, h: 26 },
+                    { x: 880, y: 500, w: 120, h: 26 }
+                ],
+                portals: [
+                    { x1: 640, y1: 310, x2: 1020, y2: 200, r: 34 }
+                ]
+            }
+        ];
+
+        // ==========================================
+        // 4. 게임 상태 변수
+        // ==========================================
+        let currentStageIdx = 0;
+        let score = 0;
+        let isSimulating = false;
+        let beltPhase = 0;
+        let particles = [];
+
+        const gift = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            radius: 22,
+            angle: 0,
+            vAngle: 0,
+            active: false,
+            won: false
+        };
+
+        let placedTools = [];
+        let selectedTool = null;
+        let draggingTool = null;
+        let dragOffset = { x: 0, y: 0 };
+        let availableTools = { spring: 0, conveyor: 0, ramp: 0, fan: 0, bumper: 0 };
+        let activeIceBlocks = [];
+        let portalCooldown = 0;
+
+        // ==========================================
+        // 5. 스테이지 & UI 관리
+        // ==========================================
+        function loadStage(idx) {
+            currentStageIdx = idx % STAGES.length;
+            const st = STAGES[currentStageIdx];
+            availableTools = { spring: 0, conveyor: 0, ramp: 0, fan: 0, bumper: 0, ...st.tools };
+            placedTools = [];
+            selectedTool = null;
+            isSimulating = false;
+            particles = [];
+            resetGift();
+            updateUI();
+        }
+
+        function resetGift() {
+            const st = STAGES[currentStageIdx];
+            gift.x = st.emitter.x;
+            gift.y = st.emitter.y + 45;
+            gift.vx = 0;
+            gift.vy = 0;
+            gift.angle = 0;
+            gift.vAngle = 0;
+            gift.active = false;
+            gift.won = false;
+            isSimulating = false;
+            portalCooldown = 0;
+            activeIceBlocks = (st.iceBlocks || []).map(b => ({ ...b, broken: false }));
+            setPlayButtonState(false);
+        }
+
+        function setPlayButtonState(running) {
+            const btn = document.getElementById('btnPlay');
+            const icon = document.getElementById('playIcon');
+            const text = document.getElementById('playText');
+            if (running) {
+                btn.classList.remove('bg-green-500', 'hover:bg-green-400');
+                btn.classList.add('bg-orange-500', 'hover:bg-orange-400');
+                icon.textContent = '⏹';
+                text.textContent = '중지 / 편집';
+            } else {
+                btn.classList.remove('bg-orange-500', 'hover:bg-orange-400');
+                btn.classList.add('bg-green-500', 'hover:bg-green-400');
+                icon.textContent = '▼';
+                text.textContent = '선물 출발!';
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('stageDisplay').textContent = `${currentStageIdx + 1} / ${STAGES.length}`;
+            document.getElementById('scoreDisplay').textContent = score;
+
+            ['spring', 'conveyor', 'ramp', 'fan', 'bumper'].forEach(type => {
+                const el = document.getElementById(`count-${type}`);
+                if (!el) return;
+                const slot = el.parentElement;
+                el.textContent = availableTools[type] || 0;
+                if ((availableTools[type] || 0) <= 0) {
+                    slot.classList.add('empty');
+                } else {
+                    slot.classList.remove('empty');
+                }
+            });
+
+            const actionBar = document.getElementById('toolActionBar');
+            const flipBtn = document.getElementById('btnFlipDir');
+            if (selectedTool) {
+                actionBar.classList.remove('hidden');
+                actionBar.classList.add('flex');
+                if (selectedTool.type === 'conveyor') {
+                    flipBtn.classList.remove('hidden');
+                } else {
+                    flipBtn.classList.add('hidden');
+                }
+            } else {
+                actionBar.classList.add('hidden');
+                actionBar.classList.remove('flex');
+            }
+        }
+
+        function spawnConfetti(x, y) {
+            const colors = ['#ffeb3b', '#ff5252', '#69f0ae', '#40c4ff', '#e040fb', '#ffffff'];
+            for (let i = 0; i < 36; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 8;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 3,
+                    size: 5 + Math.random() * 6,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    life: 1
+                });
+            }
+        }
+
+        // ==========================================
+        // 6. 도구 배치 및 드래그/클릭 이벤트
+        // ==========================================
+        document.querySelectorAll('.tool-slot').forEach(slot => {
+            slot.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                initAudio();
+                const type = slot.dataset.tool;
+                if ((availableTools[type] || 0) <= 0) return;
+
+                if (isSimulating) {
+                    resetGift();
+                }
+
+                availableTools[type]--;
+                const worldPos = screenToWorld(e.clientX, e.clientY);
+                const newTool = {
+                    id: Date.now() + Math.random(),
+                    type: type,
+                    x: worldPos.x,
+                    y: worldPos.y,
+                    len: type === 'spring' ? 84 : (type === 'conveyor' ? 160 : (type === 'ramp' ? 170 : (type === 'fan' ? 76 : 64))),
+                    angle: type === 'ramp' ? 0.35 : 0,
+                    dir: 1,
+                    bounceAnim: 0
+                };
+                placedTools.push(newTool);
+                selectedTool = newTool;
+                draggingTool = newTool;
+                dragOffset = { x: 0, y: 0 };
+                playSound('click');
+                updateUI();
+            });
+        });
+
+        canvas.addEventListener('pointerdown', e => {
+            initAudio();
+            const pos = screenToWorld(e.clientX, e.clientY);
+            let found = null;
+            for (let i = placedTools.length - 1; i >= 0; i--) {
+                const t = placedTools[i];
+                const dist = Math.hypot(pos.x - t.x, pos.y - t.y);
+                const hitRadius = t.type === 'bumper' ? 42 : Math.max(46, t.len / 2 + 12);
+                if (dist < hitRadius) {
+                    found = t;
+                    break;
+                }
+            }
+            if (found) {
+                if (isSimulating) resetGift();
+                selectedTool = found;
+                draggingTool = found;
+                dragOffset = { x: pos.x - found.x, y: pos.y - found.y };
+                playSound('click');
+            } else {
+                selectedTool = null;
+            }
+            updateUI();
+        });
+
+        window.addEventListener('pointermove', e => {
+            if (!draggingTool) return;
+            const pos = screenToWorld(e.clientX, e.clientY);
+            draggingTool.x = Math.max(60, Math.min(WORLD_W - 60, pos.x - dragOffset.x));
+            draggingTool.y = Math.max(60, Math.min(WORLD_H - 60, pos.y - dragOffset.y));
+        });
+
+        window.addEventListener('pointerup', () => {
+            draggingTool = null;
+        });
+
+        // 버튼 이벤트들
+        document.getElementById('btnPlay').addEventListener('click', () => {
+            initAudio();
+            if (isSimulating) {
+                resetGift();
+                playSound('click');
+            } else {
+                selectedTool = null;
+                updateUI();
+                resetGift();
+                gift.active = true;
+                isSimulating = true;
+                setPlayButtonState(true);
+                playSound('click');
+            }
+        });
+
+        document.getElementById('btnReset').addEventListener('click', () => {
+            playSound('click');
+            loadStage(currentStageIdx);
+        });
+
+        document.getElementById('btnSound').addEventListener('click', e => {
+            soundEnabled = !soundEnabled;
+            e.currentTarget.textContent = soundEnabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('btnClearStage').addEventListener('click', () => {
+            playSound('click');
+            loadStage(currentStageIdx + 1);
+        });
+
+        document.getElementById('btnRotateLeft').addEventListener('click', () => {
+            if (!selectedTool) return;
+            selectedTool.angle -= Math.PI / 12;
+            playSound('click');
+        });
+
+        document.getElementById('btnRotateRight').addEventListener('click', () => {
+            if (!selectedTool) return;
+            selectedTool.angle += Math.PI / 12;
+            playSound('click');
+        });
+
+        document.getElementById('btnFlipDir').addEventListener('click', () => {
+            if (!selectedTool || selectedTool.type !== 'conveyor') return;
+            selectedTool.dir *= -1;
+            playSound('click');
+        });
+
+        document.getElementById('btnDeleteTool').addEventListener('click', () => {
+            if (!selectedTool) return;
+            availableTools[selectedTool.type]++;
+            placedTools = placedTools.filter(t => t.id !== selectedTool.id);
+            selectedTool = null;
+            playSound('click');
+            updateUI();
+        });
+
+        document.getElementById('btnModalRetry').addEventListener('click', () => {
+            document.getElementById('clearModal').classList.add('hidden');
+            document.getElementById('clearModal').classList.remove('flex');
+            resetGift();
+        });
+
+        document.getElementById('btnModalNext').addEventListener('click', () => {
+            document.getElementById('clearModal').classList.add('hidden');
+            document.getElementById('clearModal').classList.remove('flex');
+            loadStage(currentStageIdx + 1);
+        });
+
+        // ==========================================
+        // 7. 물리 엔진
+        // ==========================================
+        function resolveSegmentCollision(cx, cy, len, angle, thickness, restitution, tangentSpeed) {
+            const halfLen = len / 2;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const x1 = cx - cos * halfLen;
+            const y1 = cy - sin * halfLen;
+            const x2 = cx + cos * halfLen;
+            const y2 = cy + sin * halfLen;
+
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const l2 = dx * dx + dy * dy;
+            let t = ((gift.x - x1) * dx + (gift.y - y1) * dy) / l2;
+            t = Math.max(0, Math.min(1, t));
+
+            const closestX = x1 + t * dx;
+            const closestY = y1 + t * dy;
+
+            const distX = gift.x - closestX;
+            const distY = gift.y - closestY;
+            const dist = Math.hypot(distX, distY);
+            const minDist = gift.radius + thickness;
+
+            if (dist < minDist && dist > 0.0001) {
+                const nx = distX / dist;
+                const ny = distY / dist;
+                gift.x = closestX + nx * minDist;
+                gift.y = closestY + ny * minDist;
+
+                const vn = gift.vx * nx + gift.vy * ny;
+                if (vn < 0) {
+                    const tx = -ny;
+                    const ty = nx;
+                    const vt = gift.vx * tx + gift.vy * ty;
+                    const newVn = -vn * restitution;
+                    const newVt = tangentSpeed !== 0 ? tangentSpeed : vt * 0.96;
+
+                    gift.vx = newVn * nx + newVt * tx;
+                    gift.vy = newVn * ny + newVt * ty;
+                    gift.vAngle = newVt * 0.02;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePhysics() {
+            beltPhase += 1.5;
+            if (portalCooldown > 0) portalCooldown--;
+
+            placedTools.forEach(t => {
+                if (t.bounceAnim > 0) {
+                    t.bounceAnim = Math.max(0, t.bounceAnim - 0.08);
+                }
+            });
+
+            // 파티클 업데이트
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.25;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (!isSimulating || !gift.active || gift.won) return;
+
+            const st = STAGES[currentStageIdx];
+
+            // 서브스텝으로 터널링 방지
+            const subSteps = 3;
+            for (let s = 0; s < subSteps; s++) {
+                gift.vy += 0.36 / subSteps;
+                gift.x += gift.vx / subSteps;
+                gift.y += gift.vy / subSteps;
+                gift.angle += gift.vAngle / subSteps;
+
+                // 좌우 벽 바운스
+                if (gift.x < gift.radius) {
+                    gift.x = gift.radius;
+                    gift.vx *= -0.6;
+                } else if (gift.x > WORLD_W - gift.radius) {
+                    gift.x = WORLD_W - gift.radius;
+                    gift.vx *= -0.6;
+                }
+
+                // 고정 장애물(지팡이 파이프)
+                st.obstacles.forEach(obs => {
+                    if (resolveSegmentCollision(obs.x, obs.y, obs.len, obs.angle, 14, 0.55, 0)) {
+                        if (Math.hypot(gift.vx, gift.vy) > 3) playSound('bounce');
+                    }
+                });
+
+                // 부서지는 얼음 블록
+                activeIceBlocks.forEach(blk => {
+                    if (blk.broken) return;
+                    const halfW = blk.w / 2;
+                    const halfH = blk.h / 2;
+                    const cx = Math.max(blk.x - halfW, Math.min(gift.x, blk.x + halfW));
+                    const cy = Math.max(blk.y - halfH, Math.min(gift.y, blk.y + halfH));
+                    const dist = Math.hypot(gift.x - cx, gift.y - cy);
+                    if (dist < gift.radius) {
+                        blk.broken = true;
+                        gift.vy *= 0.4;
+                        playSound('ice');
+                        spawnConfetti(blk.x, blk.y);
+                    }
+                });
+
+                // 워프 포탈
+                if (portalCooldown <= 0 && st.portals) {
+                    st.portals.forEach(pt => {
+                        if (Math.hypot(gift.x - pt.x1, gift.y - pt.y1) < pt.r) {
+                            gift.x = pt.x2;
+                            gift.y = pt.y2;
+                            portalCooldown = 35;
+                            playSound('portal');
+                            spawnConfetti(pt.x2, pt.y2);
+                        } else if (Math.hypot(gift.x - pt.x2, gift.y - pt.y2) < pt.r) {
+                            gift.x = pt.x1;
+                            gift.y = pt.y1;
+                            portalCooldown = 35;
+                            playSound('portal');
+                            spawnConfetti(pt.x1, pt.y1);
+                        }
+                    });
+                }
+
+                // 플레이어가 배치한 도구
+                placedTools.forEach(tool => {
+                    if (tool.type === 'spring') {
+                        const hit = resolveSegmentCollision(tool.x, tool.y, tool.len, tool.angle, 14, 1.35, 0);
+                        if (hit) {
+                            tool.bounceAnim = 1;
+                            const speed = Math.hypot(gift.vx, gift.vy);
+                            if (speed < 11) {
+                                const nx = Math.sin(tool.angle);
+                                const ny = -Math.cos(tool.angle);
+                                gift.vx += nx * 4;
+                                gift.vy += ny * 7;
+                            }
+                            playSound('spring');
+                        }
+                    } else if (tool.type === 'conveyor') {
+                        const hit = resolveSegmentCollision(tool.x, tool.y, tool.len, tool.angle, 16, 0.2, tool.dir * 5.5);
+                        if (hit) {
+                            gift.vAngle = tool.dir * 0.08;
+                        }
+                    } else if (tool.type === 'ramp') {
+                        if (resolveSegmentCollision(tool.x, tool.y, tool.len, tool.angle, 12, 0.45, 0)) {
+                            if (Math.hypot(gift.vx, gift.vy) > 3) playSound('bounce');
+                        }
+                    } else if (tool.type === 'fan') {
+                        const dx = gift.x - tool.x;
+                        const dy = gift.y - tool.y;
+                        const cos = Math.cos(-tool.angle);
+                        const sin = Math.sin(-tool.angle);
+                        const localX = dx * cos - dy * sin;
+                        const localY = dx * sin + dy * cos;
+                        if (localX > 0 && localX < 260 && Math.abs(localY) < 55) {
+                            const force = (0.22 * (1 - localX / 300)) / subSteps;
+                            gift.vx += Math.cos(tool.angle) * force * subSteps;
+                            gift.vy += Math.sin(tool.angle) * force * subSteps;
+                        }
+                    } else if (tool.type === 'bumper') {
+                        const br = 30;
+                        const dx = gift.x - tool.x;
+                        const dy = gift.y - tool.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < gift.radius + br && dist > 0.001) {
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            gift.x = tool.x + nx * (gift.radius + br);
+                            gift.y = tool.y + ny * (gift.radius + br);
+                            const speed = Math.max(10, Math.hypot(gift.vx, gift.vy) * 1.15);
+                            gift.vx = nx * speed;
+                            gift.vy = ny * speed;
+                            tool.bounceAnim = 1;
+                            playSound('spring');
+                        }
+                    }
+                });
+
+                // 선물 자루 골인 판정
+                const sk = st.sack;
+                if (
+                    gift.x > sk.x - sk.w * 0.42 &&
+                    gift.x < sk.x + sk.w * 0.42 &&
+                    gift.y > sk.y - sk.h * 0.45 &&
+                    gift.y < sk.y + sk.h * 0.35
+                ) {
+                    gift.won = true;
+                    isSimulating = false;
+                    score += 500 + (currentStageIdx + 1) * 100;
+                    updateUI();
+                    playSound('win');
+                    spawnConfetti(sk.x, sk.y - 20);
+                    document.getElementById('clearStageText').textContent = `${st.name} 클리어!`;
+                    setTimeout(() => {
+                        document.getElementById('clearModal').classList.remove('hidden');
+                        document.getElementById('clearModal').classList.add('flex');
+                    }, 450);
+                    return;
+                }
+            }
+
+            // 화면 아래로 떨어지면 리셋
+            if (gift.y > WORLD_H + 80) {
+                playSound('fail');
+                resetGift();
+            }
+        }
+
+        // ==========================================
+        // 8. 그리기 (렌더링)
+        // ==========================================
+        function drawCandyPipe(x, y, len, angle) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(-len / 2, -13, len, 26, 13);
+            ctx.fill();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(-len / 2, -13, len, 26, 13);
+            ctx.clip();
+            ctx.strokeStyle = '#e53935';
+            ctx.lineWidth = 14;
+            for (let sx = -len; sx < len; sx += 36) {
+                ctx.beginPath();
+                ctx.moveTo(sx, -20);
+                ctx.lineTo(sx + 18, 20);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            [-len / 2, len / 2].forEach(ex => {
+                ctx.fillStyle = '#b0bec5';
+                ctx.beginPath();
+                ctx.arc(ex, 0, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#78909c';
+                ctx.beginPath();
+                ctx.arc(ex, 0, 6, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        function drawIceBlock(blk) {
+            if (blk.broken) return;
+            ctx.save();
+            ctx.translate(blk.x, blk.y);
+            ctx.fillStyle = 'rgba(179, 229, 252, 0.88)';
+            ctx.strokeStyle = '#e1f5fe';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(-blk.w / 2, -blk.h / 2, blk.w, blk.h, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-blk.w * 0.2, -blk.h / 2);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(blk.w * 0.15, blk.h / 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawPortalPair(pt) {
+            const drawOne = (x, y, color, glow) => {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.strokeStyle = glow;
+                ctx.lineWidth = 10;
+                ctx.beginPath();
+                ctx.arc(0, 0, pt.r, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.arc(0, 0, pt.r - 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([8, 8]);
+                ctx.lineDashOffset = -beltPhase;
+                ctx.beginPath();
+                ctx.arc(0, 0, pt.r - 12, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.restore();
+            };
+            drawOne(pt.x1, pt.y1, '#1e88e5', '#90caf9');
+            drawOne(pt.x2, pt.y2, '#fb8c00', '#ffcc80');
+        }
+
+        function drawTool(t) {
+            ctx.save();
+            ctx.translate(t.x, t.y);
+            ctx.rotate(t.angle);
+
+            if (selectedTool && selectedTool.id === t.id) {
+                ctx.strokeStyle = '#ffeb3b';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([8, 6]);
+                ctx.beginPath();
+                const hw = t.type === 'bumper' ? 42 : t.len / 2 + 12;
+                const hh = t.type === 'bumper' ? 42 : 34;
+                ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 16);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            if (t.type === 'spring') {
+                const press = t.bounceAnim * 10;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 6;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-24, 14);
+                ctx.lineTo(24, 8 + press * 0.3);
+                ctx.lineTo(-24, 2 + press * 0.5);
+                ctx.lineTo(24, -4 + press * 0.7);
+                ctx.lineTo(-24, -10 + press);
+                ctx.stroke();
+
+                ctx.fillStyle = '#e53935';
+                ctx.beginPath();
+                ctx.roundRect(-t.len / 2, -20 + press, t.len, 12, 6);
+                ctx.fill();
+            } else if (t.type === 'conveyor') {
+                ctx.fillStyle = '#8e24aa';
+                ctx.beginPath();
+                ctx.roundRect(-t.len / 2, -16, t.len, 32, 16);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffeb3b';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([12, 8]);
+                ctx.lineDashOffset = -beltPhase * t.dir;
+                ctx.beginPath();
+                ctx.roundRect(-t.len / 2, -16, t.len, 32, 16);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#ff9800';
+                ctx.beginPath();
+                ctx.arc(-t.len / 2 + 16, 0, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#4caf50';
+                ctx.beginPath();
+                ctx.arc(t.len / 2 - 16, 0, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                if (t.dir === 1) {
+                    ctx.moveTo(-8, -7); ctx.lineTo(8, 0); ctx.lineTo(-8, 7);
+                } else {
+                    ctx.moveTo(8, -7); ctx.lineTo(-8, 0); ctx.lineTo(8, 7);
+                }
+                ctx.stroke();
+            } else if (t.type === 'ramp') {
+                drawCandyPipe(0, 0, t.len, 0);
+            } else if (t.type === 'fan') {
+                ctx.save();
+                ctx.globalAlpha = 0.25;
+                ctx.fillStyle = '#e0f7fa';
+                ctx.fillRect(18, -42, 230, 84);
+                ctx.restore();
+
+                ctx.strokeStyle = 'rgba(224,247,250,0.85)';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([14, 16]);
+                ctx.lineDashOffset = -beltPhase * 2.5;
+                [-22, 0, 22].forEach(wy => {
+                    ctx.beginPath();
+                    ctx.moveTo(22, wy);
+                    ctx.lineTo(240, wy);
+                    ctx.stroke();
+                });
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#00acc1';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.roundRect(-24, -30, 42, 60, 12);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#e0f7fa';
+                ctx.beginPath();
+                ctx.arc(-3, 0, 10, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (t.type === 'bumper') {
+                const r = 30 + t.bounceAnim * 6;
+                ctx.fillStyle = '#ff4081';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#ff80ab';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(-r * 0.25, -r * 0.25, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawEmitter(em) {
+            ctx.save();
+            ctx.translate(em.x, em.y);
+            ctx.fillStyle = '#f5f5f5';
+            ctx.fillRect(-52, -140, 104, 150);
+            ctx.fillStyle = '#e53935';
+            ctx.fillRect(-58, -90, 116, 16);
+            ctx.fillRect(-58, 0, 116, 16);
+            ctx.restore();
+        }
+
+        function drawSack(sk) {
+            ctx.save();
+            ctx.translate(sk.x, sk.y);
+            // 받침대
+            ctx.fillStyle = '#37474f';
+            ctx.beginPath();
+            ctx.roundRect(-62, 34, 124, 14, 7);
+            ctx.fill();
+            ctx.fillStyle = '#546e7a';
+            ctx.fillRect(-16, 48, 32, 60);
+
+            // 자루 몸통
+            ctx.fillStyle = '#ef5350';
+            ctx.beginPath();
+            ctx.arc(0, 0, 44, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 자루 입구
+            ctx.fillStyle = '#d32f2f';
+            ctx.beginPath();
+            ctx.ellipse(0, -34, 28, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 노란 끈
+            ctx.strokeStyle = '#ffeb3b';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(-26, -24);
+            ctx.quadraticCurveTo(0, -14, 26, -24);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawGift() {
+            ctx.save();
+            ctx.translate(gift.x, gift.y);
+            ctx.rotate(gift.angle);
+
+            const s = gift.radius * 1.85;
+            ctx.fillStyle = '#ffca28';
+            ctx.strokeStyle = '#f57f17';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-s / 2, -s / 2, s, s, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            // 빨간 리본
+            ctx.fillStyle = '#e53935';
+            ctx.fillRect(-5, -s / 2, 10, s);
+            ctx.fillRect(-s / 2, -5, s, 10);
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.fillStyle = '#20b2f5';
+            ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+            ctx.save();
+            ctx.translate(offsetX, offsetY);
+            ctx.scale(scale, scale);
+
+            // 배경 장식 파이프
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+            ctx.lineWidth = 18;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, 180); ctx.lineTo(WORLD_W, 180);
+            ctx.moveTo(0, 560); ctx.lineTo(WORLD_W, 560);
+            ctx.stroke();
+
+            const st = STAGES[currentStageIdx];
+
+            // 1. 고정 지팡이 파이프
+            st.obstacles.forEach(obs => drawCandyPipe(obs.x, obs.y, obs.len, obs.angle));
+
+            // 1-2. 얼음 블록 및 워프 포탈
+            activeIceBlocks.forEach(drawIceBlock);
+            (st.portals || []).forEach(drawPortalPair);
+
+            // 2. 빨간 선물 자루
+            drawSack(st.sack);
+
+            // 3. 상단 선물 발사대
+            drawEmitter(st.emitter);
+
+            // 4. 배치된 도구들
+            placedTools.forEach(drawTool);
+
+            // 5. 선물 상자
+            if (!gift.won) {
+                drawGift();
+            }
+
+            // 6. 파티클
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            updatePhysics();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            loadStage(0);
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
